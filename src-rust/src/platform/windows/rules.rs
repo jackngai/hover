@@ -115,6 +115,39 @@ pub fn same_control(label: &str, rect: Rect, name: &str, at: Rect) -> bool {
         && near(rect.h, at.h)
 }
 
+/// The kinds of UI Automation control that can hold typed text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Control {
+    Edit,
+    ComboBox,
+    Document,
+    Other,
+}
+
+/// Whether Hover may type into a control. `read_only` is what its value
+/// pattern says, or `None` when it has none. Edit boxes and combo boxes take
+/// text as before. A document takes text only when its value can be written:
+/// the text area of the current Notepad is such a document, while a browser
+/// page is a document whose value, the address, is read-only.
+pub fn takes_text(control: Control, read_only: Option<bool>) -> bool {
+    match control {
+        Control::Edit | Control::ComboBox => true,
+        Control::Document => read_only == Some(false),
+        Control::Other => false,
+    }
+}
+
+/// The role Hover gives a control that takes text. A document keeps its own
+/// role so text read from its pixels stays visible, as it was before it could
+/// be typed into.
+pub fn text_role(control: Control) -> &'static str {
+    if control == Control::Document {
+        "document"
+    } else {
+        "textbox"
+    }
+}
+
 /// `MOUSEEVENTF` down and up flags for the button that clicks. Input is sent
 /// as a physical button, so a swapped mouse clicks with the right one.
 pub fn primary_button(swapped: bool) -> (u32, u32) {

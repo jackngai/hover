@@ -52,6 +52,26 @@ pub struct Native;
 fn hwnd(w: &WindowInfo) -> HWND {
     HWND(w.id as usize as *mut _)
 }
+fn control(kind: UIA_CONTROLTYPE_ID) -> rules::Control {
+    if kind == UIA_EditControlTypeId {
+        rules::Control::Edit
+    } else if kind == UIA_ComboBoxControlTypeId {
+        rules::Control::ComboBox
+    } else if kind == UIA_DocumentControlTypeId {
+        rules::Control::Document
+    } else {
+        rules::Control::Other
+    }
+}
+/// Whether the value of a document can be written. Only a document needs the
+/// extra request: edit boxes and combo boxes take text whatever it says.
+unsafe fn read_only(e: &IUIAutomationElement, kind: rules::Control) -> Option<bool> {
+    (kind == rules::Control::Document)
+        .then(|| e.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId))?
+        .and_then(|p| p.CurrentIsReadOnly())
+        .ok()
+        .map(|b| b.as_bool())
+}
 fn rect(r: RECT) -> Rect {
     Rect {
         x: r.left as f64,
@@ -365,17 +385,21 @@ unsafe fn scan_once(win: &WindowInfo) -> Result<Frame> {
             continue;
         }
         let kind = e.CachedControlType().unwrap_or_default();
-        let edit = kind == UIA_EditControlTypeId || kind == UIA_ComboBoxControlTypeId;
         let name = e.CachedName().unwrap_or_default().to_string();
         let b = rect(e.CachedBoundingRectangle().unwrap_or_default());
-        if f.document.is_none()
-            && kind == UIA_DocumentControlTypeId
-            && b.valid()
-            && win.bounds.contains(b.center())
-        {
+        let inside = b.valid() && win.bounds.contains(b.center());
+        if f.document.is_none() && kind == UIA_DocumentControlTypeId && inside {
             f.document = Some(b);
         }
-        if edit && b.valid() && win.bounds.contains(b.center()) {
+        let class = control(kind);
+        // Only a document on screen inside the window is worth the extra request.
+        let writable = if inside && !offscreen[i] {
+            read_only(e, class)
+        } else {
+            None
+        };
+        let edit = rules::takes_text(class, writable);
+        if edit && inside {
             if let Ok(field) =
                 e.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
             {
@@ -405,7 +429,7 @@ unsafe fn scan_once(win: &WindowInfo) -> Result<Frame> {
             && !offscreen[i]
         {
             let role = if edit {
-                "textbox"
+                rules::text_role(class)
             } else if kind == UIA_HyperlinkControlTypeId {
                 "link"
             } else {
@@ -1129,9 +1153,9 @@ impl DesktopDriver for Native {
                         let api: IUIAutomation =
                             CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
                         let focused = api.GetFocusedElement()?;
+                        let kind = control(focused.CurrentControlType()?);
                         ensure!(
-                            [UIA_EditControlTypeId, UIA_ComboBoxControlTypeId]
-                                .contains(&focused.CurrentControlType()?)
+                            rules::takes_text(kind, read_only(&focused, kind))
                                 && !focused.CurrentIsPassword()?.as_bool()
                                 && rect(focused.CurrentBoundingRectangle()?).contains((x, y)),
                             "Typing destination changed"

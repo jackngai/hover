@@ -236,3 +236,22 @@ fn a_recognized_app_is_found_by_its_start_menu_name() {
     assert_eq!(programs("teams.exe"), ["ms-teams.exe", "teams.exe"]);
     assert_eq!(programs("slack.exe"), ["slack.exe"]);
 }
+
+#[test]
+fn a_writable_document_such_as_notepad_takes_text_and_a_browser_page_does_not() {
+    // Edit boxes and combo boxes take text whatever their value pattern says.
+    for read_only in [None, Some(true), Some(false)] {
+        assert!(takes_text(Control::Edit, read_only));
+        assert!(takes_text(Control::ComboBox, read_only));
+        assert!(!takes_text(Control::Other, read_only));
+    }
+    // The Notepad text area is a document with a value that can be written.
+    assert!(takes_text(Control::Document, Some(false)));
+    // A browser page is a document whose value, the address, is read-only.
+    assert!(!takes_text(Control::Document, Some(true)));
+    // A document that cannot say is never typed into.
+    assert!(!takes_text(Control::Document, None));
+    assert_eq!(text_role(Control::Document), "document");
+    assert_eq!(text_role(Control::Edit), "textbox");
+    assert_eq!(text_role(Control::ComboBox), "textbox");
+}

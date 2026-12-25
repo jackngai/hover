@@ -772,6 +772,26 @@ fn drawn_controls_need_approval_and_a_fresh_private_image_digest() {
 }
 
 #[test]
+fn text_read_inside_a_field_stays_hidden_but_a_document_stays_readable() {
+    use reflexdesk::platform::add_word;
+    let mut f = frame("Find");
+    f.targets[0].editable = true;
+    let mut word = f.targets[0].clone();
+    word.editable = false;
+    word.role = "ocr".into();
+    word.label = "draft".into();
+    // A field's draft read from pixels is dropped.
+    add_word(&mut f, word.clone());
+    assert!(f.spans.is_empty());
+    // The same text inside a document that takes text, such as Notepad's
+    // text area, is the page itself and stays readable.
+    f.targets[0].role = "document".into();
+    add_word(&mut f, word);
+    assert_eq!(f.spans.len(), 1);
+    assert_eq!(f.spans[0].text, "draft");
+}
+
+#[test]
 fn a_failed_element_match_cannot_substitute_enter_for_typing() {
     let mut s = Step::new("Type the message");
     s.text = Some("A local sample".into());

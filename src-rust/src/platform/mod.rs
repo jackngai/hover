@@ -557,11 +557,14 @@ pub fn needs_ocr(f: &Frame) -> bool {
             .iter()
             .any(|e| !e.editable && e.rect.center().1 > top && e.rect.w < 0.96 * f.window.bounds.w)
 }
+/// Text read from pixels inside a control is that control's label, or a draft
+/// in a field, so it is dropped. A whole document that takes text is the page
+/// itself, and its text stays readable.
 pub fn add_word(f: &mut Frame, word: Target) {
     if !word.rect.valid()
         || f.targets
             .iter()
-            .any(|t| t.role != "ocr" && t.rect.contains(word.rect.center()))
+            .any(|t| t.role != "ocr" && t.role != "document" && t.rect.contains(word.rect.center()))
     {
         return;
     }
